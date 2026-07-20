@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dota Draft Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        /* (Твои стили остаются без изменений) */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #121212; color: #fff; font-family: -apple-system, sans-serif; padding: 12px; }
+        h2 { margin: 0 0 12px 0; font-size: 20px; }
+        .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+        input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #333; background: #1e1e1e; color: #fff; }
+        .mode { display: flex; gap: 8px; margin-bottom: 10px; }
+        .mode button { flex: 1; padding: 10px; border: none; border-radius: 10px; background: #2a2a2a; color: white; cursor: pointer; }
+        .mode .active { background: #1976d2; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; max-height: 400px; overflow-y: auto; }
+        .hero { cursor: pointer; text-align: center; position: relative; }
+        .hero img { width: 100%; border-radius: 8px; border: 2px solid transparent; }
+        .hero.selected img { border-color: #ff6b35; opacity: 0.6; }
+        .badge { position: absolute; top: -5px; right: -5px; background: #ff6b35; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+        .panel { margin-top: 15px; background: #1a1a1a; padding: 12px; border-radius: 12px; }
+        .item { display: flex; justify-content: space-between; padding: 6px; background: #222; margin: 2px 0; border-radius: 6px; }
+        #send { width: 100%; margin-top: 12px; background: #0d6efd; padding: 12px; border: none; border-radius: 10px; color: white; font-weight: bold; }
+        
+        /* Модальное окно */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+        .modal { background: #1e1e1e; padding: 20px; border-radius: 15px; width: 80%; text-align: center; }
+        .role-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 15px; }
+        .role-options button { padding: 10px; border-radius: 8px; background: #333; color: white; border: none; }
+    </style>
+</head>
+<body>
+    <h2>⚔️ Dota Draft</h2>
+    <div class="toolbar"><input id="search" placeholder="🔍 Поиск героя..."></div>
+    <div class="mode">
+        <button id="enemyBtn" class="active">👹 Враги</button>
+        <button id="allyBtn">🤝 Союзники</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="panel">
+        <h3>👹 Враги</h3><div id="enemies"></div>
+        <h3>🤝 Союзники</h3><div id="allies"></div>
+        <button id="send">📤 Анализировать</button>
+    </div>
+
+    <div class="modal-overlay" id="roleModal">
+        <div class="modal">
+            <h3>Выберите роль</h3>
+            <div class="role-options">
+                <button data-role="1">1</button><button data-role="2">2</button>
+                <button data-role="3">3</button><button data-role="4">4</button>
+                <button data-role="5">5</button>
+            </div>
+            <button id="modalCancel" style="margin-top:15px; width:100%; padding:10px;">Отмена</button>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram?.WebApp;
+        if (tg) tg.expand();
+        
+        const HEROES_DATA = [/* (твой список героев) */]; // Убедись, что список героев заполнен
+        let heroes = HEROES_DATA; let mode = "enemies";
+        const draft = { allies: [], enemies: [] };
+        let pendingHero = null;
+
+        // ... (Твоя логика отрисовки и событий) ...
+        document.getElementById('enemyBtn').onclick = () => { mode = "enemies"; document.getElementById('enemyBtn').classList.add("active"); document.getElementById('allyBtn').classList.remove("active"); updateGrid(); };
+        document.getElementById('allyBtn').onclick = () => { mode = "allies"; document.getElementById('allyBtn').classList.add("active"); document.getElementById('enemyBtn').classList.remove("active"); updateGrid(); };
+
+        function updateGrid() {
+            grid.innerHTML = "";
+            heroes.filter(h => h.localized_name.toLowerCase().includes(document.getElementById('search').value.toLowerCase())).forEach(h => {
+                const card = document.createElement("div");
+                card.className = "hero";
+                card.innerHTML = `<img src="https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${h.name.replace("npc_dota_hero_", "")}.png">`;
+                card.onclick = () => { pendingHero = h; document.getElementById('roleModal').style.display = 'flex'; };
+                grid.appendChild(card);
+            });
+        }
+
+        document.querySelectorAll('.role-options button').forEach(btn => {
+            btn.onclick = () => {
+                draft[mode].push({ id: pendingHero.id, name: pendingHero.localized_name, role: btn.dataset.role });
+                document.getElementById('roleModal').style.display = 'none';
+                renderLists();
+            };
+        });
+
+        function renderLists() {
+            document.getElementById('enemies').innerHTML = draft.enemies.map(h => `<div class="item">${h.name} [${h.role}]</div>`).join('');
+            document.getElementById('allies').innerHTML = draft.allies.map(h => `<div class="item">${h.name} [${h.role}]</div>`).join('');
+        }
+
+        document.getElementById('send').onclick = () => {
+            if (tg) {
+                tg.sendData(JSON.stringify({ allies: draft.allies, enemies: draft.enemies }));
+                tg.close();
+            }
+        };
+        updateGrid();
+    </script>
+</body>
+</html>
